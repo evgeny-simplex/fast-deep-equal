@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [ep/prototype-keys-ci]
+    branches: [ep/inline-ci]
   workflow_dispatch:
     inputs:
       deadline:
@@ -39,6 +39,30 @@ jobs:
       - run: npm install
       - name: existing and new tests on master
         run: bash ci/new-tests.sh
+
+  bytecode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+      - name: bytecode size and inlining of equal
+        run: |
+          for build in base head; do
+            for file in index.js es6/index.js react.js es6/react.js; do
+              echo "## $build $file: $(node --print-bytecode --print-bytecode-filter=equal -e "const eq = require('../builds/$build/$file'); let n = 0; for (let i = 0; i < 1e5; i++) if (eq({a: 1}, {a: 1})) n++" | grep -m1 "Bytecode length")"
+            done
+            for workload in suite typesDiffer objects; do
+              echo "## $build $workload"
+              node --trace-turbo-inlining ci/measure.js "../builds/$build" "$workload" | grep -E "^Inlining|^Cannot consider" | grep -E "equal|primitiveEqual|sameType" | sed -E 's/0x[0-9a-f]+/0x/g' | sort | uniq -c
+            done
+          done
 
   package-benchmark:
     runs-on: ubuntu-latest
