@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+    branches: [ep/prototype-keys-ci]
+  workflow_dispatch:
+    inputs:
+      deadline:
+        description: measurement deadline per benchmark job, minutes
+        type: string
+        default: "18"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["14.x", "16.x", "18.x", "20.x", "22.x", "24.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm install
+      - run: npm test
+
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - name: existing and new tests on master
+        run: bash ci/new-tests.sh
+
+  package-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+      - name: npm run benchmark of the package, interleaved builds
+        run: bash ci/package-bench.sh
+
+  bench-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        workloads:
+          - suite json objects dates typesDiffer
+          - es6Suite es6Json es6Objects es6Dates es6TypesDiffer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+      - name: benchmark with confidence intervals
+        run: node ci/bench-ci.js | tee bench.md
+        env:
+          WORKLOADS: ${{ matrix.workloads }}
+          DEADLINE_MIN: ${{ inputs.deadline || '18' }}
+      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
