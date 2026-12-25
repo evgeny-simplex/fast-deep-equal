@@ -1,0 +1,144 @@
+'use strict';
+
+const path = require('path');
+const {spawnSync} = require('child_process');
+
+const names = (process.env.WORKLOADS || '').split(' ').filter(Boolean);
+const initialRounds = Number(process.env.ROUNDS || 12);
+const batchRounds = 4;
+const deadline = Date.now() + Number(process.env.DEADLINE_MIN || 18) * 60000;
+const builds = path.resolve(__dirname, '../../builds');
+const measureScript = path.join(__dirname, 'measure.js');
+const configs = ['base', 'base2', 'head'];
+const resamples = 10000;
+
+function random(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rand = random(20261225);
+
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function bootstrap(values) {
+  const boot = random(values.length * 7919);
+  const medians = [];
+  for (let r = 0; r < resamples; r++) {
+    const sample = values.map(() => values[Math.floor(boot() * values.length)]);
+    medians.push(median(sample));
+  }
+  medians.sort((a, b) => a - b);
+  return {
+    median: median(values),
+    low: medians[Math.floor(resamples * 0.025)],
+    high: medians[Math.ceil(resamples * 0.975) - 1],
+  };
+}
+
+function measure(config, name) {
+  const out = spawnSync(process.execPath, [measureScript, path.join(builds, config), name], {encoding: 'utf8'});
+  try {
+    const result = JSON.parse(out.stdout);
+    if (result.error) throw new Error(result.error);
+    if (!result.correct) throw new Error('wrong result');
+    return 1e9 / result.value;
+  } catch (e) {
+    throw new Error(`${config} ${name}: ${e.message} ${(out.stderr || '').slice(0, 200)}`);
+  }
+}
+
+const rows = Object.fromEntries(names.map((n) => [n, {rounds: [], error: undefined}]));
+
+function runRound(name) {
+  const ns = {};
+  for (const config of shuffle(configs)) ns[config] = measure(config, name);
+  rows[name].rounds.push(ns);
+}
+
+function evaluate(row) {
+  const r = row.rounds;
+  const speed = bootstrap(r.map((x) => x.base / x.head));
+  const aa = bootstrap(r.map((x) => x.base / x.base2));
+  const added = bootstrap(r.map((x) => x.head - x.base));
+  const baseNs = median(r.map((x) => x.base));
+  const headNs = median(r.map((x) => x.head));
+  const valid = aa.low >= 0.97 && aa.high <= 1.03;
+  return {speed, aa, added, baseNs, headNs, valid};
+}
+
+function progress(text) {
+  const left = Math.round((deadline - Date.now()) / 1000);
+  process.stderr.write(`${text} (${left} s left)\n`);
+}
+
+for (const name of names) {
+  try {
+    for (let i = 0; i < initialRounds; i++) runRound(name);
+    progress(`${name}: ${initialRounds} rounds, valid: ${evaluate(rows[name]).valid}`);
+  } catch (e) {
+    rows[name].error = e.message;
+    progress(`${name}: ${e.message}`);
+  }
+}
+
+let pending = names.filter((n) => !rows[n].error && !evaluate(rows[n]).valid);
+while (pending.length > 0 && Date.now() < deadline) {
+  for (const name of pending) {
+    try {
+      for (let i = 0; i < batchRounds && Date.now() < deadline; i++) runRound(name);
+      progress(`${name}: ${rows[name].rounds.length} rounds, valid: ${evaluate(rows[name]).valid}`);
+    } catch (e) {
+      rows[name].error = e.message;
+      progress(`${name}: ${e.message}`);
+    }
+    if (Date.now() >= deadline) break;
+  }
+  pending = pending.filter((n) => !rows[n].error && !evaluate(rows[n]).valid);
+}
+
+const num = (x) => x.toFixed(x < 10 ? 2 : 1);
+const ci = ({median: m, low, high}, f) => `${f(m)} [${f(low)}, ${f(high)}]`;
+const ratio = (x) => x.toFixed(3);
+const signed = (x) => (x >= 0 ? '+' : '') + num(x);
+
+const lines = [
+  'Per round, the builds run interleaved in fresh processes in a shuffled order; ratios are speeds per round;' +
+    ` median [95% bootstrap CI, ${resamples} resamples]. A row is valid when the A/A CI is within [0.97, 1.03].`,
+  '',
+  '| workload | base, ns per call | head, ns per call | head / base | added ns | A/A | rounds | status |',
+  '|---|---|---|---|---|---|---|---|',
+];
+for (const name of names) {
+  const row = rows[name];
+  if (row.error) {
+    lines.push(`| ${name} | | | | | | ${row.rounds.length} | error: ${row.error.replace(/\|/g, '/')} |`);
+    continue;
+  }
+  const e = evaluate(row);
+  const status = e.valid ? 'valid' : 'not measured (A/A CI too wide)';
+  lines.push(
+    `| ${name} | ${num(e.baseNs)} | ${num(e.headNs)} | ${ci(e.speed, ratio)} | ${ci(e.added, signed)} | ${ci(
+      e.aa,
+      ratio
+    )} | ${row.rounds.length} | ${status} |`
+  );
+}
+process.stdout.write(lines.join('\n') + '\n');

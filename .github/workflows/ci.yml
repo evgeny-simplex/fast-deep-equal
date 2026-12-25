@@ -1,0 +1,132 @@
+name: ci
+
+on:
+  push:
+    branches: [ep/guards-ci]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["14.x", "16.x", "18.x", "20.x", "22.x", "24.x"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm install
+      - run: npm test
+
+  test-guards-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ep/guards-only
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: npm test
+
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - name: existing and new tests on 3.1.3
+        run: bash ci/new-tests.sh
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/variants.sh
+      - name: results and errors on JSON data with Object.prototype member names as keys
+        run: node ci/audit.js ../variants 3.1.3 guards-only guards-only-inline pr159 pr142
+      - name: deepest nesting of JSON.parse and of equal
+        run: node ci/depth.js measure ../variants 3.1.3 guards-only-inline
+
+  bytecode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+      - run: bash ci/variants.sh
+      - name: bytecode size and inlining of equal
+        run: bash ci/bytecode.sh 3.1.3 guards-only guards-only-inline pr159 pr142
+
+  package-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [origin/ep/guards-only-inline, origin/ep/guards-only]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+        env:
+          HEAD_COMMIT: ${{ matrix.head }}
+      - name: npm run benchmark of the package, interleaved builds
+        run: bash ci/package-bench.sh
+
+  bench-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [origin/ep/guards-only-inline, origin/ep/guards-only]
+        workloads:
+          - suite json objects dates typesDiffer
+          - es6Suite es6Json es6Objects es6Dates es6TypesDiffer
+          - reactSuite reactJson reactObjects reactDates reactTypesDiffer
+          - es6ReactSuite es6ReactJson es6ReactObjects es6ReactDates es6ReactTypesDiffer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/builds.sh
+        env:
+          HEAD_COMMIT: ${{ matrix.head }}
+      - name: benchmark with confidence intervals
+        run: node ci/bench-ci.js | tee bench.md
+        env:
+          WORKLOADS: ${{ matrix.workloads }}
+          DEADLINE_MIN: "18"
+      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
