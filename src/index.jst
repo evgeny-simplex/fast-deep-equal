@@ -49,8 +49,8 @@ module.exports = function equal(a, b) {
 
     if (a.constructor === RegExp) return a.source === b.source && a.flags === b.flags;
     if (a.valueOf !== Object.prototype.valueOf || a.toString !== Object.prototype.toString) {
-      var primitive = primitiveEqual(a, b);
-      if (primitive !== undefined) return primitive;
+      keys = primitiveEqual(a, b);
+      if (keys !== undefined) return keys;
     }
 
     keys = Object.keys(a);
