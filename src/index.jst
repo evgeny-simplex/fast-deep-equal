@@ -48,8 +48,10 @@ module.exports = function equal(a, b) {
 {{?}}
 
     if (a.constructor === RegExp) return a.source === b.source && a.flags === b.flags;
-    if (a.valueOf !== Object.prototype.valueOf) return a.valueOf() === b.valueOf();
-    if (a.toString !== Object.prototype.toString) return a.toString() === b.toString();
+    if (a.valueOf !== Object.prototype.valueOf || a.toString !== Object.prototype.toString) {
+      var primitive = primitiveEqual(a, b);
+      if (primitive !== undefined) return primitive;
+    }
 
     keys = Object.keys(a);
     length = keys.length;
@@ -77,3 +79,8 @@ module.exports = function equal(a, b) {
   // true if both NaN, false otherwise
   return a!==a && b!==b;
 };
+
+function primitiveEqual(a, b) {
+  if (a.valueOf !== Object.prototype.valueOf && typeof a.valueOf == 'function' && typeof b.valueOf == 'function') return a.valueOf() === b.valueOf();
+  if (a.toString !== Object.prototype.toString && typeof a.toString == 'function' && typeof b.toString == 'function') return a.toString() === b.toString();
+}
