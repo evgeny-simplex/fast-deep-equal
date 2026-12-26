@@ -2,81 +2,95 @@
 
 // do not edit .js files directly - edit src/index.jst
 
-{{? it.es6 }}
-  var envHasBigInt64Array = typeof BigInt64Array !== 'undefined';
-{{?}}
-
 var objectPrototype = Object.prototype;
 var hasOwnProperty = objectPrototype.hasOwnProperty;
 
-module.exports = function equal(a, b) {
+function arrayEqual(a, b) {
+  var length = a.length;
+  if (length != b.length) return false;
+  for (var i = length; i-- !== 0;)
+    if (!equal(a[i], b[i])) return false;
+  return true;
+}
+
+function objectEqual(a, b) {
+  var keys = Object.keys(a);
+  var length = keys.length;
+  var keysB = Object.keys(b);
+  if (length !== keysB.length) return false;
+
+  for (var i = length; i-- !== 0;) {
+    var key = keys[i];
+    if (key !== keysB[i] && !hasOwnProperty.call(b, key)) return false;
+{{? it.react }}
+    if (key === '_owner' && a.$$typeof) {
+      // React-specific: avoid traversing React elements' _owner.
+      //  _owner contains circular references
+      // and is not needed when comparing the actual elements (and not their owners)
+      continue;
+    }
+{{?}}
+    if (!equal(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function plainEqual(a, b) {
+  if (a.valueOf !== objectPrototype.valueOf && typeof a.valueOf == 'function' && typeof b.valueOf == 'function') return a.valueOf() === b.valueOf();
+  if (a.toString !== objectPrototype.toString && typeof a.toString == 'function' && typeof b.toString == 'function') return a.toString() === b.toString();
+  return objectEqual(a, b);
+}
+
+{{? it.es6 }}
+function viewEqual(a, b) {
+  var length = a.length;
+  if (length != b.length) return false;
+  for (var i = length; i-- !== 0;)
+    if (a[i] !== b[i]) return false;
+  return true;
+}
+{{?}}
+
+function otherEqual(a, b) {
+{{? it.es6 }}
+  var i;
+  if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) return viewEqual(a, b);
+
+  if ((a instanceof Map) && (b instanceof Map)) {
+    if (a.size !== b.size) return false;
+    for (i of a)
+      if (!b.has(i[0]) || !equal(i[1], b.get(i[0]))) return false;
+    return true;
+  }
+
+  if ((a instanceof Set) && (b instanceof Set)) {
+    if (a.size !== b.size) return false;
+    for (i of a)
+      if (!b.has(i)) return false;
+    return true;
+  }
+{{?}}
+
+  if (a.constructor === RegExp) return a.source === b.source && a.flags === b.flags;
+  return plainEqual(a, b);
+}
+
+function equal(a, b) {
   if (a === b) return true;
 
   if (a && b && typeof a == 'object' && typeof b == 'object') {
-    if (a.constructor !== b.constructor) return false;
+    var ctor = a.constructor;
+    if (ctor !== b.constructor) return false;
 
-    var length, i, keys;
-    if (Array.isArray(a)) {
-      length = a.length;
-      if (length != b.length) return false;
-      for (i = length; i-- !== 0;)
-        if (!equal(a[i], b[i])) return false;
-      return true;
-    }
-
-{{? it.es6 }}
-    if ((a instanceof Map) && (b instanceof Map)) {
-      if (a.size !== b.size) return false;
-      for (i of a.entries())
-        if (!b.has(i[0])) return false;
-      for (i of a.entries())
-        if (!equal(i[1], b.get(i[0]))) return false;
-      return true;
-    }
-
-    if ((a instanceof Set) && (b instanceof Set)) {
-      if (a.size !== b.size) return false;
-      for (i of a.entries())
-        if (!b.has(i[0])) return false;
-      return true;
-    }
-
-    if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
-      length = a.length;
-      if (length != b.length) return false;
-      for (i = length; i-- !== 0;)
-        if (a[i] !== b[i]) return false;
-      return true;
-    }
-{{?}}
-
-    if (a.constructor === RegExp) return a.source === b.source && a.flags === b.flags;
-    if (a.valueOf !== objectPrototype.valueOf && typeof a.valueOf == 'function' && typeof b.valueOf == 'function') return a.valueOf() === b.valueOf();
-    if (a.toString !== objectPrototype.toString && typeof a.toString == 'function' && typeof b.toString == 'function') return a.toString() === b.toString();
-
-    keys = Object.keys(a);
-    length = keys.length;
-    if (length !== Object.keys(b).length) return false;
-
-    for (i = length; i-- !== 0;)
-      if (!hasOwnProperty.call(b, keys[i])) return false;
-
-    for (i = length; i-- !== 0;) {
-      var key = keys[i];
-{{? it.react }}
-      if (key === '_owner' && a.$$typeof) {
-        // React-specific: avoid traversing React elements' _owner.
-        //  _owner contains circular references
-        // and is not needed when comparing the actual elements (and not their owners)
-        continue;
-      }
-{{?}}
-      if (!equal(a[key], b[key])) return false;
-    }
-
-    return true;
+    if (ctor === Object) return plainEqual(a, b);
+    if (ctor === Array) return arrayEqual(a, b);
+    if (ctor === Date) return a.getTime() === b.getTime();
+    if (Array.isArray(a)) return arrayEqual(a, b);
+    return otherEqual(a, b);
   }
 
   // true if both NaN, false otherwise
   return a!==a && b!==b;
-};
+}
+
+module.exports = equal;
