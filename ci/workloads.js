@@ -65,6 +65,10 @@ const money = Array.from({length: 100}, (_, i) => new Money(i * 100));
 const boxed = Array.from({length: 100}, (_, i) => new Number(i));
 const buffers = Array.from({length: 100}, (_, i) => Buffer.from([i, i + 1, i + 2, i + 3]));
 const records = Array.from({length: 100}, (_, i) => ({id: new Id('5f1d' + i.toString(16).padStart(20, '0')), price: new Money(i), on: true}));
+const mapOf = () => new Map(Array.from({length: 100}, (_, i) => [`k${i}`, {id: i, tags: ['a']}]));
+const setOf = () => new Set(Array.from({length: 100}, (_, i) => `v${i}`));
+const typed = () => Float64Array.from({length: 100}, (_, i) => i / 3);
+const mixed = () => Array.from({length: 20}, (_, i) => ({map: new Map([[i, [i]]]), set: new Set([i, i + 1]), bytes: new Uint8Array([i, i + 1])}));
 
 const workloads = {
   suite: suitePairs(['tests.js']),
@@ -77,6 +81,10 @@ const workloads = {
   boxed: [[boxed, boxed.map((x) => new Number(+x)), true]],
   buffers: [[buffers, buffers.map((b) => Buffer.from(b)), true]],
   records: [[records, records.map((r) => ({id: new Id(r.id.hex), price: new Money(r.price.cents), on: true})), true]],
+  maps: [[mapOf(), mapOf(), true]],
+  sets: [[setOf(), setOf(), true]],
+  typedArrays: [[typed(), typed(), true]],
+  collections: [[mixed(), mixed(), true]],
 };
 
 const files = {'': 'index.js', es6: 'es6/index.js', react: 'react.js', es6React: 'es6/react.js'};

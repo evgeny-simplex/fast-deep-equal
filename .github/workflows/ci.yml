@@ -2,29 +2,30 @@ name: ci
 
 on:
   push:
-    branches: [ep/guards-inline-audit-ci]
+    branches: [ep/review-ci]
+
+env:
+  BASE_COMMIT: 6a9bddf856402096e0000e5208e59b0a1ed20c43
 
 jobs:
-  depth:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["14.x", "18.x", "22.x", "24.x"]
+        head: [ep/review-131, ep/review-155, ep/review-156, ep/review-158]
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ matrix.head }}
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 22.x
       - run: npm install
-      - run: bash ci/variants.sh
-      - name: deepest nesting of JSON.parse and of equal
-        run: node ci/depth.js measure ../variants 3.1.3 both
+      - run: npm test
 
-  audit:
+  inspect:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -36,24 +37,62 @@ jobs:
           node-version: 22.x
       - run: npm install
       - run: bash ci/variants.sh
-      - name: results against 3.1.3
-        run: node ci/audit.js ../variants 3.1.3 both
-      - name: results against the helper version
-        run: node ci/audit.js ../variants helper both
+      - name: bytecode size of equal
+        run: |
+          for name in master pr131 pr155 pr156 pr158; do
+            for file in index.js react.js es6/index.js es6/react.js; do
+              echo "## $name $file: $(node --print-bytecode --print-bytecode-filter=equal -e "const eq = require('../variants/$name/$file'); let n = 0; for (let i = 0; i < 1e5; i++) if (eq({a: 1}, {a: 1})) n++" | grep -m2 -E 'Bytecode length|Frame size' | tr '\n' ' ')"
+            done
+          done
+      - name: results of JSON inputs against master
+        run: node ci/audit.js ../variants master pr131 pr155 pr156 pr158
+      - name: results of other inputs against master
+        run: node ci/audit2.js ../variants master pr131 pr155 pr156 pr158
 
-  test:
+  package-benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["14.x", "16.x", "18.x", "20.x", "22.x", "24.x"]
+        ref: [6a9bddf856402096e0000e5208e59b0a1ed20c43, ep/review-133]
+        node-version: ["22.x", "24.x"]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ep/guards-inline-both
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+      - run: node --version
+      - run: npm run benchmark
+
+  bench-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [origin/ep/review-131, origin/ep/review-155, origin/ep/review-156, origin/ep/review-158]
+        workloads:
+          - suite json objects dates typesDiffer toStringObjects records
+          - es6Suite es6Json es6Objects es6Dates es6Maps es6Sets es6TypedArrays es6Collections
+          - reactSuite reactJson reactObjects reactDates reactTypesDiffer reactRecords
+          - es6ReactSuite es6ReactObjects es6ReactDates es6ReactMaps es6ReactSets es6ReactTypedArrays es6ReactCollections
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
       - run: npm install
-      - run: npm test
+      - run: bash ci/builds.sh
+        env:
+          HEAD_COMMIT: ${{ matrix.head }}
+      - name: benchmark with confidence intervals
+        run: node ci/bench-ci.js | tee bench.md
+        env:
+          WORKLOADS: ${{ matrix.workloads }}
+          DEADLINE_MIN: "18"
+      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
