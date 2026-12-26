@@ -2,20 +2,53 @@ name: ci
 
 on:
   push:
-    branches: [ep/guards-perf-ci]
+    branches: [ep/guards-inplace-ci]
 
 jobs:
+  bytecode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: bash ci/variants.sh
+      - name: bytecode size, frame size and inlining of equal
+        run: bash ci/bytecode.sh 3.1.3 helper pr134 inplace-full inplace-a
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [ep/guards-inplace-full, ep/guards-inplace-a]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.head }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: npm install
+      - run: npm test
+
   bench-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        head: [origin/ep/guards-inplace-full, origin/ep/guards-inplace-a]
         workloads:
-          - toStringObjects valueOfObjects boxed buffers records
-          - es6ToStringObjects es6ValueOfObjects es6Boxed es6Buffers es6Records
-          - reactToStringObjects reactValueOfObjects reactBoxed reactBuffers reactRecords
-          - es6ReactToStringObjects es6ReactValueOfObjects es6ReactBoxed es6ReactBuffers es6ReactRecords
+          - suite dates typesDiffer toStringObjects buffers
+          - es6Suite es6Dates es6TypesDiffer es6ToStringObjects es6Records
+          - reactSuite reactDates reactTypesDiffer reactToStringObjects reactBuffers
+          - es6ReactSuite es6ReactDates es6ReactTypesDiffer es6ReactToStringObjects es6ReactRecords
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +59,7 @@ jobs:
       - run: npm install
       - run: bash ci/builds.sh
         env:
-          HEAD_COMMIT: origin/ep/guards-only-inline
+          HEAD_COMMIT: ${{ matrix.head }}
       - name: benchmark with confidence intervals
         run: node ci/bench-ci.js | tee bench.md
         env:
