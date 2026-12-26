@@ -44,12 +44,39 @@ for (let i = 0; i < 25; i++) {
   typesDiffer.push([{}, [], false], [new A(), new B(), false], [new Date(0), {}, false], [/a/, {}, false]);
 }
 
+class Id {
+  constructor(hex) {
+    this.hex = hex;
+  }
+  toString() {
+    return this.hex;
+  }
+}
+class Money {
+  constructor(cents) {
+    this.cents = cents;
+  }
+  valueOf() {
+    return this.cents;
+  }
+}
+const ids = Array.from({length: 100}, (_, i) => new Id('5f1d' + i.toString(16).padStart(20, '0')));
+const money = Array.from({length: 100}, (_, i) => new Money(i * 100));
+const boxed = Array.from({length: 100}, (_, i) => new Number(i));
+const buffers = Array.from({length: 100}, (_, i) => Buffer.from([i, i + 1, i + 2, i + 3]));
+const records = Array.from({length: 100}, (_, i) => ({id: new Id('5f1d' + i.toString(16).padStart(20, '0')), price: new Money(i), on: true}));
+
 const workloads = {
   suite: suitePairs(['tests.js']),
   json: [[json, copy(json), true]],
   objects: [[objects, copy(objects), true]],
   dates: [[dates, dates.map((d) => new Date(d.getTime())), true]],
   typesDiffer,
+  toStringObjects: [[ids, ids.map((x) => new Id(x.hex)), true]],
+  valueOfObjects: [[money, money.map((x) => new Money(x.cents)), true]],
+  boxed: [[boxed, boxed.map((x) => new Number(+x)), true]],
+  buffers: [[buffers, buffers.map((b) => Buffer.from(b)), true]],
+  records: [[records, records.map((r) => ({id: new Id(r.id.hex), price: new Money(r.price.cents), on: true})), true]],
 };
 
 const files = {'': 'index.js', es6: 'es6/index.js', react: 'react.js', es6React: 'es6/react.js'};
