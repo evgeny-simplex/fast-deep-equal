@@ -17,26 +17,7 @@ jobs:
           node-version: 22.x
       - run: npm install
       - run: bash ci/variants.sh
+      - name: DataView comparison
+        run: node ci/dataview.js ../variants master pr131 pr155 pr156 pr158
       - name: results of other inputs against master
         run: node ci/audit2.js ../variants master pr131 pr155 pr156 pr158
-
-  audit-json:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        file: [index.js, es6/index.js, react.js, es6/react.js]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-      - run: npm install
-      - run: bash ci/variants.sh
-      - name: results of JSON inputs against master
-        run: node ci/audit.js ../variants master pr131 pr155 pr156 pr158
-        env:
-          FILES: ${{ matrix.file }}
