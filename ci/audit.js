@@ -4,7 +4,7 @@ const path = require('path');
 
 const variants = path.resolve(process.argv[2]);
 const [base, ...others] = process.argv.slice(3);
-const files = ['index.js', 'es6/index.js', 'react.js', 'es6/react.js'];
+const files = (process.env.FILES || 'index.js es6/index.js react.js es6/react.js').split(' ');
 
 const jsonValues = ['null', 'true', 'false', '0', '1', '""', '"x"', '[]', '[1]', '{}', '{"a":1}'];
 const inputs = jsonValues.map((text) => [text, () => JSON.parse(text)]);
