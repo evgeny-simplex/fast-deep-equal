@@ -2,46 +2,35 @@ name: ci
 
 on:
   push:
-    branches: [ep/guards-bytecode-ci]
+    branches: [ep/guards-inline-bench-ci]
 
 jobs:
-  bytecode:
+  bench-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["14.x", "18.x", "22.x", "24.x"]
+        head: [origin/ep/guards-inline-proto, origin/ep/guards-inline-both]
+        workloads:
+          - suite json objects dates typesDiffer toStringObjects buffers records
+          - es6Suite es6Json es6Objects es6Dates es6TypesDiffer es6ToStringObjects es6Buffers es6Records
+          - reactSuite reactJson reactObjects reactDates reactTypesDiffer reactToStringObjects reactBuffers reactRecords
+          - es6ReactSuite es6ReactJson es6ReactObjects es6ReactDates es6ReactTypesDiffer es6ReactToStringObjects es6ReactBuffers es6ReactRecords
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-      - run: npm install
-      - run: bash ci/variants.sh
-      - name: bytecode size and frame size of equal
-        run: |
-          for name in 3.1.3 helper pr134 hasown proto both; do
-            for file in index.js react.js; do
-              echo "## $name $file: $(node --print-bytecode --print-bytecode-filter=equal -e "const eq = require('../variants/$name/$file'); let n = 0; for (let i = 0; i < 1e5; i++) if (eq({a: 1}, {a: 1})) n++" | grep -m3 -E 'Bytecode length|Register count|Frame size' | tr '\n' ' ')"
-            done
-          done
-
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        head: [ep/guards-inline-hasown, ep/guards-inline-proto, ep/guards-inline-both]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.head }}
-      - uses: actions/setup-node@v4
-        with:
           node-version: 22.x
       - run: npm install
-      - run: npm test
+      - run: bash ci/builds.sh
+        env:
+          HEAD_COMMIT: ${{ matrix.head }}
+      - name: benchmark with confidence intervals
+        run: node ci/bench-ci.js | tee bench.md
+        env:
+          WORKLOADS: ${{ matrix.workloads }}
+          DEADLINE_MIN: "18"
+      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
