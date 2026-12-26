@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [ep/guards-inplace-ci]
+    branches: [ep/guards-bytecode-ci]
 
 jobs:
   bytecode:
@@ -17,52 +17,10 @@ jobs:
           node-version: 22.x
       - run: npm install
       - run: bash ci/variants.sh
-      - name: bytecode size, frame size and inlining of equal
-        run: bash ci/bytecode.sh 3.1.3 helper pr134 inplace-full inplace-a
-
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        head: [ep/guards-inplace-full, ep/guards-inplace-a]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.head }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-      - run: npm install
-      - run: npm test
-
-  bench-ci:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        head: [origin/ep/guards-inplace-full, origin/ep/guards-inplace-a]
-        workloads:
-          - suite dates typesDiffer toStringObjects buffers
-          - es6Suite es6Dates es6TypesDiffer es6ToStringObjects es6Records
-          - reactSuite reactDates reactTypesDiffer reactToStringObjects reactBuffers
-          - es6ReactSuite es6ReactDates es6ReactTypesDiffer es6ReactToStringObjects es6ReactRecords
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-      - run: npm install
-      - run: bash ci/builds.sh
-        env:
-          HEAD_COMMIT: ${{ matrix.head }}
-      - name: benchmark with confidence intervals
-        run: node ci/bench-ci.js | tee bench.md
-        env:
-          WORKLOADS: ${{ matrix.workloads }}
-          DEADLINE_MIN: "18"
-      - run: cat bench.md >> "$GITHUB_STEP_SUMMARY"
+      - name: bytecode size and frame size of equal
+        run: |
+          for name in 3.1.3 helper pr134 inplace-full inplace-a; do
+            for file in index.js react.js es6/index.js es6/react.js; do
+              echo "## $name $file: $(node --print-bytecode --print-bytecode-filter=equal -e "const eq = require('../variants/$name/$file'); let n = 0; for (let i = 0; i < 1e5; i++) if (eq({a: 1}, {a: 1})) n++" | grep -m3 -E 'Bytecode length|Register count|Frame size' | tr '\n' ' ')"
+            done
+          done
