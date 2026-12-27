@@ -16,7 +16,7 @@ const equalPackages = {
   'underscore.isEqual': require('underscore').isEqual,
   'lodash.isEqual': require('lodash').isEqual,
   'deep-equal': true,
-  'deep-eql': true,
+  'deep-eql': require('deep-eql').default,
   'ramda.equals': require('ramda').equals,
   'util.isDeepStrictEqual': require('util').isDeepStrictEqual,
   'assert.deepStrictEqual': (a, b) => {
