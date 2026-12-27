@@ -5,7 +5,7 @@ on:
     branches: [ep/review-ci]
 
 env:
-  BASE_COMMIT: 6a9bddf856402096e0000e5208e59b0a1ed20c43
+  BASE_COMMIT: 0c93b73b9be70880db4013748ed47c381b55b520
 
 jobs:
   test:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ep/review-158
+          ref: ep/split-helpers
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
@@ -32,14 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ep/review-158
+          ref: ep/split-helpers
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22.x
       - run: npm install
       - name: source of the one-loop version, tests of the head
-        run: git checkout f4f8647 -- src
+        run: git checkout 9816d5e -- src
       - run: node build.js
       - name: the cyclic tests fail on the one-loop version
         run: |
@@ -94,7 +94,7 @@ jobs:
       - run: npm install
       - run: bash ci/builds.sh
         env:
-          HEAD_COMMIT: origin/ep/review-158
+          HEAD_COMMIT: origin/ep/split-helpers
       - name: benchmark with confidence intervals
         run: node ci/bench-ci.js | tee bench.md
         env:
