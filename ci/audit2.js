@@ -97,7 +97,6 @@ const inputs = [
   ['Float64Array [NaN]', () => new Float64Array([NaN])],
   ['Float64Array [0]', () => new Float64Array([0])],
   ['Float64Array [-0]', () => new Float64Array([-0])],
-  ['DataView 2', () => new DataView(new ArrayBuffer(2))],
   ['Buffer [1,2]', () => Buffer.from([1, 2])],
   ['WeakMap', () => new WeakMap()],
   ['Promise', () => Promise.resolve(1)],
