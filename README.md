@@ -72,7 +72,7 @@ assert.deepStrictEqual x 2,098 ops/sec ±1.63% (94 runs sampled)
 The fastest is fast-equals
 ```
 
-To run benchmark (requires node.js 6+):
+To run benchmark (requires node.js 20.19+ or 22.12+):
 
 ```bash
 npm run benchmark
