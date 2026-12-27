@@ -12,15 +12,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2]
+        node-version: [20.18.3, 20.19.0, 22.11.0, 22.12.0, 26.x]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ep/dequal-benchmark-deep-eql
+          ref: ep/dequal-benchmark
       - run: git log --oneline -1
       - uses: actions/setup-node@v4
         with:
-          node-version: 26.x
+          node-version: ${{ matrix.node-version }}
       - name: Node.js and CPU
         run: |
           node --version
@@ -32,5 +32,10 @@ jobs:
       - name: benchmark package versions
         run: npm ls --depth=0
         working-directory: benchmark
+      - name: every package measured
+        shell: bash
+        run: |
+          grep -E "ops/sec|The fastest" benchmark.log
+          test "$(grep -c "ops/sec" benchmark.log)" = 13
       - name: results that differ from the tests
         run: grep -E "different result|Error" benchmark.log || echo "no package gives a different result"
