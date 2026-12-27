@@ -15,6 +15,9 @@ jobs:
         run: [1, 2]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ep/dequal-benchmark-deep-eql
+      - run: git log --oneline -1
       - uses: actions/setup-node@v4
         with:
           node-version: 26.x
